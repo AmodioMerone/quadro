@@ -82,6 +82,7 @@ La CI imposta `QUADRO_UPDATE_REPO` (= `owner/repository` di GitHub): solo queste
 - Struttura compatta in RAM: 12 byte per voce + arena dei nomi UTF-8 (circa 35–40 MB per 1 milione di file); ricerca parallela su 4 thread, circa 15 ms per query su 1 M di voci.
 - Dalle Impostazioni: "Riavvia come amministratore". Con Quadro elevato, "Avvia con Windows" crea un'attività pianificata con privilegi elevati (la chiave `Run` non può avviare app elevate).
 - Sicurezza: se Quadro è elevato, file e giochi vengono aperti tramite `explorer.exe`, quindi i programmi avviati **non** ereditano i privilegi di amministratore.
+- **Limite attuale**: la scansione della MFT (`FSCTL_ENUM_USN_DATA`) restituisce un solo nome per file, quindi un file con più hard link compare con uno solo dei suoi percorsi. Il caso più visibile sono molti file di sistema di `System32` (es. `kernel32.dll`), che sono hard link verso `WinSxS` e risultano solo lì. Everything legge la MFT grezza e mostra tutti i nomi.
 
 ## Widget dal bordo dello schermo
 

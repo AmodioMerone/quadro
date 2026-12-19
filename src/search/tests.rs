@@ -60,6 +60,15 @@ fn wait_for(idx: &Index, name: &str, present: bool) -> Option<Hit> {
 #[ignore = "richiede Windows con privilegi di amministratore"]
 fn live_mft_and_usn_journal() {
     assert!(crate::util::is_elevated(), "eseguire da un terminale amministratore");
+    let pid = std::process::id();
+    let dir = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+    let dir_s = dir.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+    // Sonda creata prima della scansione: verifica la ricostruzione del percorso completo dalla MFT.
+    let probe_root = dir.join(format!("quadro-ci-mft-{pid}"));
+    std::fs::create_dir_all(probe_root.join("sotto")).unwrap();
+    let probe = format!("quadro-ci-sonda-{pid}.txt");
+    std::fs::write(probe_root.join("sotto").join(&probe), b"x").unwrap();
+
     let idx = Index::new();
     idx.build(true);
     let t0 = Instant::now();
@@ -73,17 +82,23 @@ fn live_mft_and_usn_journal() {
     eprintln!("{status}");
 
     // Percorsi ricostruiti dalla MFT.
+    let hit = wait_for(&idx, &probe, true).expect("sonda non indicizzata");
+    assert!(hit.path.eq_ignore_ascii_case(&format!(r"{dir_s}\quadro-ci-mft-{pid}\sotto\{probe}")), "{} vs {dir_s}", hit.path);
+    std::fs::remove_dir_all(&probe_root).unwrap();
+    // FSCTL_ENUM_USN_DATA restituisce un solo nome per record MFT: un file con più hard link
+    // (es. System32 e WinSxS) compare con uno solo dei suoi percorsi.
     let hits = idx.search("kernel32.dll", Kind::All, 50);
     assert!(
-        hits.iter().any(|h| h.path.to_lowercase().ends_with(r"\windows\system32\kernel32.dll")),
+        hits.iter().any(|h| {
+            let p = h.path.to_lowercase();
+            p.starts_with(r"c:\windows\") && p.ends_with(r"\kernel32.dll")
+        }),
         "{:?}",
         hits.iter().map(|h| &h.path).collect::<Vec<_>>()
     );
 
     // Aggiornamenti in tempo reale dal journal: creazione, rinomina, eliminazione.
-    let dir = std::fs::canonicalize(std::env::temp_dir()).unwrap();
-    let dir_s = dir.to_string_lossy().trim_start_matches(r"\\?\").to_string();
-    let name = format!("quadro-ci-{}.txt", std::process::id());
+    let name = format!("quadro-ci-{pid}.txt");
     let p = dir.join(&name);
     std::fs::write(&p, b"x").unwrap();
     let hit = wait_for(&idx, &name, true).expect("file creato non indicizzato");
