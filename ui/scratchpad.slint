@@ -1,0 +1,256 @@
+import { TextEdit, ListView } from "std-widgets.slint";
+import { Theme, MdBlock, CalcLine } from "theme.slint";
+import { Kbd, IconButton, GhostButton } from "widgets.slint";
+
+component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback clicked;
+    height: 36px;
+    border-radius: 8px;
+    background: root.on ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.on;
+    accessible-action-default => { root.clicked(); }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        Text {
+            text: root.text;
+            color: root.on ? Theme.text : Theme.soft;
+            font-weight: root.on ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component ScratchWindow inherits Window {
+    title: "Quadro – Scratchpad";
+    no-frame: true;
+    width: 720px;
+    height: 560px;
+    background: Theme.card;
+    default-font-family: Theme.font;
+    default-font-size: 14px;
+    always-on-top: root.pinned;
+
+    in-out property <int> tab: 0;
+    in-out property <string> text;
+    in property <string> file-name;
+    in property <string> file-path;
+    in property <bool> saved: true;
+    in-out property <bool> pinned;
+    in-out property <bool> preview;
+    in property <string> hotkey;
+    in property <[MdBlock]> blocks;
+    in property <[CalcLine]> calc;
+
+    callback edited(string);
+    callback tab-changed(int);
+    callback dismiss();
+    callback pin-toggled(bool);
+    callback open-folder();
+    callback start-drag();
+    callback preview-toggled(bool);
+
+    public function focus-editor() {
+        editor.focus();
+    }
+
+    Rectangle {
+        border-width: 1px;
+        border-color: #2E3440;
+    }
+
+    FocusScope {
+        capture-key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            if (e.modifiers.control && (e.text == "p" || e.text == "P")) {
+                root.preview = !root.preview;
+                root.preview-toggled(root.preview);
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            // Titolo (trascinabile)
+            Rectangle {
+                height: 56px;
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                TouchArea {
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                            root.start-drag();
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 12px;
+                    spacing: 10px;
+                    Text { text: "Scratchpad"; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                    Text { text: root.file-name + (root.saved ? "" : " •"); font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    VerticalLayout { alignment: center; Kbd { text: root.hotkey; } }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            kind: 2;
+                            bordered: false;
+                            active: root.pinned;
+                            width: 36px;
+                            height: 36px;
+                            label: root.pinned ? "Rilascia dal primo piano" : "Fissa in primo piano";
+                            clicked => { root.pinned = !root.pinned; root.pin-toggled(root.pinned); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            kind: 3;
+                            bordered: false;
+                            width: 36px;
+                            height: 36px;
+                            label: "Chiudi (Esc)";
+                            clicked => { root.dismiss(); }
+                        }
+                    }
+                }
+            }
+            // Schede
+            Rectangle {
+                height: 52px;
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 4px;
+                    Tab { text: "Appunti"; on: root.tab == 0; clicked => { root.tab-changed(0); } }
+                    Tab { text: "Snippet"; on: root.tab == 1; clicked => { root.tab-changed(1); } }
+                    Tab { text: "Calcoli"; on: root.tab == 2; clicked => { root.tab-changed(2); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.tab != 2: GhostButton {
+                        text: root.preview ? "Modifica" : "Anteprima MD";
+                        clicked => { root.preview = !root.preview; root.preview-toggled(root.preview); }
+                    }
+                }
+            }
+            // Corpo
+            HorizontalLayout {
+                vertical-stretch: 1;
+                editor := TextEdit {
+                    visible: !root.preview || root.tab == 2;
+                    horizontal-stretch: 3;
+                    text <=> root.text;
+                    font-family: Theme.mono;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    placeholder-text: root.tab == 2 ? "Una espressione per riga: 1250 * 1.22, 16 GB in MB, iva = 22%…" : "Scrivi in Markdown…";
+                    edited(t) => { root.edited(t); }
+                }
+                if root.preview && root.tab != 2: ListView {
+                    horizontal-stretch: 3;
+                    for b in root.blocks: HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        padding-top: b.kind <= 3 ? 10px : 2px;
+                        padding-bottom: 2px;
+                        spacing: 8px;
+                        if b.kind == 4: Rectangle {
+                            width: 16px;
+                            height: 16px;
+                            y: 3px;
+                            border-radius: 4px;
+                            border-width: 1px;
+                            border-color: b.checked ? Theme.ok : Theme.border3;
+                            background: b.checked ? Theme.ok.with-alpha(0.2) : transparent;
+                            Text { text: b.checked ? "✓" : ""; color: Theme.ok; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        if b.kind == 5: Text { text: "•"; color: Theme.muted; }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: b.kind == 6 ? Theme.bg : transparent;
+                            border-radius: 6px;
+                            HorizontalLayout {
+                                padding-left: b.kind == 6 ? 10px : 0px;
+                                padding-right: b.kind == 6 ? 10px : 0px;
+                                Text {
+                                    text: b.text;
+                                    wrap: word-wrap;
+                                    font-family: b.kind == 6 ? Theme.mono : Theme.font;
+                                    font-size: b.kind == 1 ? 22px : b.kind == 2 ? 18px : b.kind == 3 ? 15px : 14px;
+                                    font-weight: b.kind <= 3 && b.kind >= 1 ? 600 : 400;
+                                    color: b.kind >= 1 && b.kind <= 3 ? Theme.link : b.kind == 4 && b.checked ? Theme.muted : b.kind == 7 ? Theme.muted : Theme.text;
+                                    font-italic: b.kind == 7;
+                                }
+                            }
+                        }
+                    }
+                }
+                if root.tab == 2: Rectangle {
+                    horizontal-stretch: 2;
+                    background: Theme.bg;
+                    Rectangle { x: 0; width: 1px; background: Theme.border; }
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 6px;
+                        Text { text: "RISULTATI"; font-size: 12px; font-weight: 600; color: Theme.muted; }
+                        ListView {
+                            for c in root.calc: HorizontalLayout {
+                                spacing: 12px;
+                                padding-top: 3px;
+                                padding-bottom: 3px;
+                                Text { text: c.expr; color: Theme.soft; font-family: Theme.mono; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
+                                TextInput {
+                                    text: c.result;
+                                    read-only: true;
+                                    color: c.error ? Theme.danger : Theme.ok;
+                                    font-family: Theme.mono;
+                                    font-size: 13px;
+                                    horizontal-alignment: right;
+                                    selection-background-color: Theme.accent.with-alpha(0.4);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Stato
+            Rectangle {
+                height: 36px;
+                Rectangle { y: 0; height: 1px; background: Theme.border; }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.saved ? Theme.ok : Theme.warn; }
+                        }
+                        Text { text: root.saved ? "Salvato in locale" : "Modifiche in memoria"; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+                    }
+                    Text { text: root.file-path; font-family: Theme.mono; font-size: 12px; color: Theme.muted; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text {
+                        text: "Apri cartella";
+                        font-size: 12px;
+                        color: fta.has-hover ? #C2DDFF : Theme.link;
+                        vertical-alignment: center;
+                        accessible-role: button;
+                        accessible-label: "Apri cartella";
+                        accessible-action-default => { root.open-folder(); }
+                        fta := TouchArea { mouse-cursor: pointer; clicked => { root.open-folder(); } }
+                    }
+                }
+            }
+        }
+    }
+}

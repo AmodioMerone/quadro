@@ -1,0 +1,267 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, LaunchItem } from "theme.slint";
+import { Kbd, Chip } from "widgets.slint";
+
+export component LauncherWindow inherits Window {
+    title: "Quadro – Launcher";
+    no-frame: true;
+    always-on-top: true;
+    width: 760px;
+    height: 600px;
+    background: Theme.card;
+    default-font-family: Theme.font;
+    default-font-size: 14px;
+
+    in-out property <string> query;
+    in property <[LaunchItem]> items;
+    in-out property <int> selected: 0;
+    in-out property <int> chip: 0;
+    in property <string> status;
+    in property <string> ai-answer;
+    in property <bool> ai-busy;
+    in-out property <bool> ai-mode;
+
+    callback query-edited(string);
+    callback activate(int, bool);
+    callback ask-ai(string);
+    callback dismiss();
+    callback chip-changed(int);
+
+    public function focus-input() {
+        input.focus();
+        input.select-all();
+    }
+
+    function scroll-to-selected() {
+        if (root.selected < 0 || root.selected >= root.items.length) {
+            return;
+        }
+        if (root.items[root.selected].y + list.content-y < 0) {
+            list.content-y = -root.items[root.selected].y;
+        } else if (root.items[root.selected].y + root.items[root.selected].h + list.content-y > list.visible-height) {
+            list.content-y = list.visible-height - root.items[root.selected].y - root.items[root.selected].h;
+        }
+    }
+
+    changed items => {
+        list.content-y = 0;
+    }
+
+    Rectangle {
+        border-width: 1px;
+        border-color: #2E3440;
+    }
+
+    FocusScope {
+        capture-key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                if (root.ai-mode) {
+                    root.ai-mode = false;
+                } else {
+                    root.dismiss();
+                }
+                return accept;
+            }
+            if (e.text == Key.DownArrow) {
+                root.selected = Math.min(root.selected + 1, root.items.length - 1);
+                root.scroll-to-selected();
+                return accept;
+            }
+            if (e.text == Key.UpArrow) {
+                root.selected = Math.max(root.selected - 1, 0);
+                root.scroll-to-selected();
+                return accept;
+            }
+            if (e.text == Key.Tab) {
+                if (root.query != "") {
+                    root.ask-ai(root.query);
+                }
+                return accept;
+            }
+            if (e.text == Key.Return) {
+                root.activate(root.selected, e.modifiers.control);
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            // Ricerca
+            Rectangle {
+                height: 64px;
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 12px;
+                    Path {
+                        width: 20px;
+                        height: 20px;
+                        y: (parent.height - 20px) / 2;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        stroke: Theme.muted;
+                        stroke-width: 2px;
+                        fill: transparent;
+                        commands: "M 18 11 A 7 7 0 1 1 4 11 A 7 7 0 1 1 18 11 Z M 20 20 L 16 16";
+                    }
+                    input := TextInput {
+                        text <=> root.query;
+                        font-size: 20px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        single-line: true;
+                        selection-background-color: Theme.accent.with-alpha(0.4);
+                        accessible-role: text-input;
+                        accessible-label: "Cerca app, giochi, documenti";
+                        edited => {
+                            root.selected = 0;
+                            root.ai-mode = false;
+                            root.query-edited(self.text);
+                        }
+                        Text {
+                            visible: root.query == "";
+                            text: "Cerca giochi, app, file… (ext:pdf, dir:, file:)";
+                            font-size: 20px;
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                            height: parent.height;
+                            accessible-role: none;
+                        }
+                    }
+                    VerticalLayout { alignment: center; Kbd { text: "Esc"; } }
+                }
+            }
+            // Filtri
+            Rectangle {
+                height: 52px;
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 6px;
+                    alignment: start;
+                    Chip { text: "Tutto"; on: root.chip == 0; clicked => { root.chip = 0; root.chip-changed(0); input.focus(); } }
+                    Chip { text: "Giochi"; on: root.chip == 1; clicked => { root.chip = 1; root.chip-changed(1); input.focus(); } }
+                    Chip { text: "Documenti"; on: root.chip == 2; clicked => { root.chip = 2; root.chip-changed(2); input.focus(); } }
+                    Chip { text: "App"; on: root.chip == 3; clicked => { root.chip = 3; root.chip-changed(3); input.focus(); } }
+                    Chip { text: "File e cartelle"; on: root.chip == 4; clicked => { root.chip = 4; root.chip-changed(4); input.focus(); } }
+                    Chip { text: "Comandi"; on: root.chip == 5; clicked => { root.chip = 5; root.chip-changed(5); input.focus(); } }
+                }
+            }
+            // Risultati
+            Rectangle {
+                vertical-stretch: 1;
+                list := ListView {
+                    visible: !root.ai-mode;
+                    for it[i] in root.items: VerticalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        if it.header != "": HorizontalLayout {
+                            padding-left: 10px;
+                            height: 28px;
+                            Text {
+                                text: it.header;
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Theme.muted;
+                                vertical-alignment: bottom;
+                            }
+                        }
+                        Rectangle {
+                            height: 52px;
+                            border-radius: 10px;
+                            background: i == root.selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+                            accessible-role: list-item;
+                            accessible-label: it.title + ", " + it.sub;
+                            accessible-item-selected: i == root.selected;
+                            accessible-action-default => { root.activate(i, false); }
+                            ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.selected = i; root.activate(i, false); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 34px;
+                                        height: 34px;
+                                        border-radius: 8px;
+                                        background: it.tile;
+                                        border-width: it.kind == "doc" || it.kind == "file" || it.kind == "dir" ? 1px : 0px;
+                                        border-color: Theme.border2;
+                                        Text {
+                                            text: it.badge;
+                                            font-size: it.badge.character-count > 2 ? 10px : 13px;
+                                            font-weight: 600;
+                                            color: it.kind == "doc" || it.kind == "file" || it.kind == "dir" || it.kind == "cmd" ? Theme.faint : Theme.on-accent;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text { text: it.title; font-weight: 600; color: Theme.text; overflow: elide; }
+                                    if it.sub != "": Text { text: it.sub; font-size: 12px; color: Theme.muted; overflow: elide; }
+                                }
+                                Text {
+                                    text: i == root.selected ? (it.hint != "" ? it.hint : "Invio") : it.hint;
+                                    font-size: 12px;
+                                    color: Theme.faint;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+                if root.items.length == 0 && !root.ai-mode: Text {
+                    text: root.query == "" ? "Inizia a scrivere per cercare." : "Nessun risultato. Premi Tab per chiedere all'AI.";
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                // Risposta AI
+                if root.ai-mode: VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Text { text: "ASSISTENTE AI"; font-size: 12px; font-weight: 600; color: Theme.muted; }
+                    Flickable {
+                        vertical-stretch: 1;
+                        content-height: answer.preferred-height;
+                        answer := TextInput {
+                            width: parent.width;
+                            text: root.ai-busy && root.ai-answer == "" ? "Sto pensando…" : root.ai-answer;
+                            read-only: true;
+                            single-line: false;
+                            wrap: word-wrap;
+                            color: Theme.text;
+                            selection-background-color: Theme.accent.with-alpha(0.4);
+                        }
+                    }
+                }
+            }
+            // Barra di stato
+            Rectangle {
+                height: 40px;
+                Rectangle { y: 0; height: 1px; background: Theme.border; }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 18px;
+                    Text { text: "↑↓ naviga"; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+                    Text { text: "Invio apri"; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+                    Text { text: "Ctrl+Invio apri cartella"; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+                    Text { text: "Tab chiedi all'AI"; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+                    Text { text: root.status; font-size: 12px; color: Theme.muted; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
+                }
+            }
+        }
+    }
+}

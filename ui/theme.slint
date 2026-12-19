@@ -1,0 +1,84 @@
+export global Theme {
+    out property <color> bg: #0F1115;
+    out property <color> side: #13161C;
+    out property <color> card: #171A21;
+    out property <color> raised: #1F2430;
+    out property <color> hover: #1A1E26;
+    out property <color> border: #262B35;
+    out property <color> border2: #2A2F3A;
+    out property <color> border3: #3A4150;
+    out property <color> text: #E8EAF0;
+    out property <color> muted: #9AA3B2;
+    out property <color> soft: #B4BCC9;
+    out property <color> faint: #C3CAD6;
+    out property <color> link: #8FC1FF;
+    in-out property <color> accent: #4C9AFF;
+    out property <color> on-accent: #0B1220;
+    out property <color> ok: #7EE2A8;
+    out property <color> ok-bg: #16281F;
+    out property <color> warn: #FFB454;
+    out property <color> danger: #FF7A7A;
+    out property <color> teal: #3FD0B6;
+    out property <color> violet: #A98BFF;
+    out property <string> font: "Segoe UI";
+    out property <string> mono: "Cascadia Mono";
+}
+
+export struct ResStat {
+    name: string,
+    detail: string,
+    value: string,
+    pct: float,
+    color: color,
+    spark: string,
+}
+
+export struct Proc {
+    key: string,
+    name: string,
+    cpu: string,
+    ram: string,
+    gpu: string,
+}
+
+export struct AudioApp {
+    key: string,
+    name: string,
+    vol: float,
+    muted: bool,
+}
+
+export struct AudioProfileRow {
+    name: string,
+    detail: string,
+    active: bool,
+}
+
+export struct ChatMsg {
+    user: bool,
+    text: string,
+}
+
+export struct LaunchItem {
+    kind: string,
+    title: string,
+    sub: string,
+    badge: string,
+    tile: color,
+    header: string,
+    hint: string,
+    y: length,
+    h: length,
+}
+
+export struct MdBlock {
+    kind: int,
+    text: string,
+    checked: bool,
+}
+
+export struct CalcLine {
+    expr: string,
+    result: string,
+    error: bool,
+}

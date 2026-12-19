@@ -1,0 +1,143 @@
+# Build, test e release di Quadro.
+# Parte solo su eventi (push, pull request, tag, avvio manuale): nessun job pianificato.
+# Action solo ufficiali, fissate allo SHA del commit; token in sola lettura tranne che nel job di release.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  RUST_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Build di test senza simboli di debug: più veloci e cache più piccola.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  # Repository da cui l'app controlla gli aggiornamenti (solo nelle build della CI).
+  QUADRO_UPDATE_REPO: ${{ github.repository }}
+
+jobs:
+  build:
+    name: Build e test (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag coerente con Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          crate="$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          if [ "${GITHUB_REF_NAME#v}" != "$crate" ]; then
+            echo "::error::Il tag $GITHUB_REF_NAME non corrisponde alla versione $crate in Cargo.toml"
+            exit 1
+          fi
+
+      - name: Toolchain Rust
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component clippy
+          rustup default "$RUST_TOOLCHAIN"
+          rustc --version
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      # Il runner è un Windows reale con privilegi di amministratore: oltre agli unit test esegue quelli
+      # ignorati in locale (lettura MFT, journal USN in tempo reale, Gestione credenziali).
+      - name: Test
+        run: cargo test --locked -- --include-ignored
+
+      - name: Build release
+        run: cargo build --locked --release
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quadro-windows-x64
+          path: target/release/quadro.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # Vulnerabilità note (RustSec), licenze e provenienza delle dipendenze: regole in deny.toml.
+  audit:
+    name: Dipendenze (vulnerabilità e licenze)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DENY_VERSION: "0.22.3"
+      # SHA-256 dell'archivio ufficiale nella release GitHub di EmbarkStudios/cargo-deny.
+      DENY_SHA256: "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+
+      - name: cargo-deny (binario verificato con SHA-256)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --tlsv1.2 -sSfL -o deny.tar.gz \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${DENY_VERSION}/cargo-deny-${DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${DENY_SHA256}  deny.tar.gz" | sha256sum -c -
+          mkdir -p deny bin
+          tar -xzf deny.tar.gz -C deny
+          install -m 755 "$(find deny -type f -name cargo-deny | head -n1)" bin/cargo-deny
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Controllo dipendenze
+        run: cargo deny check
+
+  release:
+    name: Release GitHub
+    needs: [build, audit]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: quadro-windows-x64
+          path: dist
+
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        working-directory: dist
+        run: |
+          exe="quadro-${TAG}-windows-x64.exe"
+          mv quadro.exe "$exe"
+          sha256sum "$exe" > SHA256SUMS.txt
+          pre=""
+          case "$TAG" in *-*) pre="--prerelease" ;; esac
+          gh release create "$TAG" "$exe" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --title "Quadro $TAG" --generate-notes --verify-tag $pre

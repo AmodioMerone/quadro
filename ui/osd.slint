@@ -1,0 +1,48 @@
+import { Theme } from "theme.slint";
+
+// Riquadro a comparsa per le azioni da scorciatoia (profilo audio applicato). Non prende il focus.
+export component OsdWindow inherits Window {
+    title: "Quadro – Avviso";
+    no-frame: true;
+    always-on-top: true;
+    width: 340px;
+    height: 72px;
+    background: Theme.raised;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+
+    in property <string> heading;
+    in property <string> detail;
+    in property <bool> warn;
+
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.border3;
+        border-radius: 8px;
+    }
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Path {
+                width: 22px;
+                height: 22px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                stroke: Theme.accent;
+                stroke-width: 2px;
+                fill: transparent;
+                commands: "M 11 5 L 6 9 L 2 9 L 2 15 L 6 15 L 11 19 Z M 15.5 8.5 A 5 5 0 0 1 15.5 15.5 M 18.5 5.5 A 9 9 0 0 1 18.5 18.5";
+                accessible-role: none;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.heading; font-size: 15px; font-weight: 600; color: Theme.text; overflow: elide; }
+            Text { text: root.detail; font-size: 12px; color: root.warn ? Theme.warn : Theme.muted; overflow: elide; }
+        }
+    }
+}

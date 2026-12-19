@@ -1,0 +1,244 @@
+import { ComboBox, Slider, ScrollView } from "std-widgets.slint";
+import { Theme, ResStat, Proc, AudioApp } from "theme.slint";
+import { SectionLabel, GhostButton, IconButton, Meter, Sparkline } from "widgets.slint";
+
+component Tile inherits Rectangle {
+    in property <ResStat> r;
+    height: 70px;
+    border-radius: 10px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    accessible-role: text;
+    accessible-label: root.r.name + " " + root.r.value;
+    VerticalLayout {
+        padding: 10px;
+        padding-bottom: 9px;
+        spacing: 4px;
+        HorizontalLayout {
+            Text { text: root.r.name; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+            Text { text: root.r.value; font-size: 15px; font-weight: 600; color: Theme.text; horizontal-alignment: right; }
+        }
+        Sparkline { height: 18px; points: root.r.spark; stroke: root.r.color; stroke-width: 1.5px; }
+        Meter { height: 4px; pct: root.r.pct; fill-color: root.r.color; }
+    }
+}
+
+component AppRow inherits HorizontalLayout {
+    in property <AudioApp> a;
+    callback vol(string, float);
+    callback mute(string);
+    spacing: 6px;
+    height: 32px;
+    Text { text: root.a.name; width: 92px; overflow: elide; color: Theme.soft; font-size: 12px; vertical-alignment: center; }
+    Slider {
+        minimum: 0;
+        maximum: 100;
+        value: root.a.vol;
+        accessible-label: "Volume " + root.a.name;
+        changed(v) => { root.vol(root.a.key, v); }
+    }
+    IconButton {
+        width: 28px;
+        height: 28px;
+        bordered: false;
+        kind: root.a.muted ? 1 : 0;
+        active: root.a.muted;
+        label: (root.a.muted ? "Riattiva " : "Silenzia ") + root.a.name;
+        clicked => { root.mute(root.a.key); }
+    }
+}
+
+// Pannello compatto che compare dal bordo scelto. Non prende mai il focus: si usa col mouse.
+export component WidgetWindow inherits Window {
+    title: "Quadro – Widget";
+    no-frame: true;
+    always-on-top: true;
+    width: 340px;
+    height: root.panel-height;
+    background: Theme.bg;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+
+    in property <length> panel-height: 640px;
+    // 0 sinistra, 1 destra, 2 alto, 3 basso: direzione dell'animazione d'entrata.
+    in property <int> side;
+    in property <bool> shown;
+    in-out property <bool> pinned;
+
+    in property <[ResStat]> res;
+    in property <[Proc]> procs;
+    in property <[string]> devices;
+    in-out property <int> device-index;
+    in-out property <float> master-vol;
+    in property <bool> master-mute;
+    in property <[AudioApp]> audio-apps;
+
+    callback device-selected(int);
+    callback master-changed(float);
+    callback master-mute-toggled();
+    callback app-vol(string, float);
+    callback app-mute(string);
+    callback open-dashboard();
+    callback open-launcher();
+    callback open-scratch();
+    callback open-ai();
+    callback lock();
+    callback pin-toggled(bool);
+    callback dismiss();
+
+    Rectangle {
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.border2;
+    }
+
+    Rectangle {
+        x: root.shown ? 0px : root.side == 0 ? -14px : root.side == 1 ? 14px : 0px;
+        y: root.shown ? 0px : root.side == 2 ? -14px : root.side == 3 ? 14px : 0px;
+        opacity: root.shown ? 1 : 0;
+        animate x, y, opacity { duration: 140ms; easing: ease-out; }
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                height: 32px;
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    y: 5px;
+                    border-radius: 5px;
+                    background: Theme.accent;
+                    accessible-role: none;
+                    GridLayout {
+                        padding: 3px;
+                        spacing: 2px;
+                        Row {
+                            Rectangle { background: Theme.bg; border-radius: 1.5px; }
+                            Rectangle { background: Theme.bg.with-alpha(0.5); border-radius: 1.5px; }
+                        }
+                        Row {
+                            Rectangle { background: Theme.bg.with-alpha(0.5); border-radius: 1.5px; }
+                            Rectangle { background: Theme.bg; border-radius: 1.5px; }
+                        }
+                    }
+                }
+                Text { text: "Quadro"; font-size: 15px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                IconButton {
+                    width: 32px;
+                    height: 32px;
+                    kind: 4;
+                    label: "Apri la dashboard";
+                    clicked => { root.open-dashboard(); }
+                }
+                IconButton {
+                    width: 32px;
+                    height: 32px;
+                    kind: 2;
+                    active: root.pinned;
+                    label: root.pinned ? "Sblocca il widget" : "Tieni aperto il widget";
+                    clicked => {
+                        root.pinned = !root.pinned;
+                        root.pin-toggled(root.pinned);
+                    }
+                }
+                IconButton {
+                    width: 32px;
+                    height: 32px;
+                    kind: 3;
+                    label: "Chiudi il widget";
+                    clicked => { root.dismiss(); }
+                }
+            }
+
+            GridLayout {
+                spacing: 8px;
+                Row {
+                    Tile { r: root.res[0]; }
+                    Tile { r: root.res[1]; }
+                }
+                Row {
+                    Tile { r: root.res[2]; }
+                    Tile { r: root.res[3]; }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                vertical-stretch: 1;
+                SectionLabel { text: "AUDIO"; }
+                ComboBox {
+                    model: root.devices;
+                    current-index <=> root.device-index;
+                    selected => { root.device-selected(self.current-index); }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    height: 32px;
+                    IconButton {
+                        width: 32px;
+                        height: 32px;
+                        kind: root.master-mute ? 1 : 0;
+                        active: root.master-mute;
+                        label: root.master-mute ? "Riattiva audio" : "Silenzia audio";
+                        clicked => { root.master-mute-toggled(); }
+                    }
+                    Slider {
+                        minimum: 0;
+                        maximum: 100;
+                        value <=> root.master-vol;
+                        accessible-label: "Volume generale";
+                        changed(v) => { root.master-changed(v); }
+                    }
+                    Text { text: Math.round(root.master-vol) + "%"; width: 38px; color: Theme.muted; horizontal-alignment: right; vertical-alignment: center; }
+                }
+                ScrollView {
+                    vertical-stretch: 1;
+                    min-height: 40px;
+                    VerticalLayout {
+                        alignment: start;
+                        if root.audio-apps.length == 0: Text {
+                            text: "Nessuna app sta riproducendo audio.";
+                            color: Theme.muted;
+                            font-size: 12px;
+                        }
+                        for a in root.audio-apps: AppRow {
+                            a: a;
+                            vol(k, v) => { root.app-vol(k, v); }
+                            mute(k) => { root.app-mute(k); }
+                        }
+                    }
+                }
+            }
+
+            // Su schermi bassi resta spazio solo per risorse, audio e azioni.
+            if root.panel-height >= 600px: VerticalLayout {
+                spacing: 4px;
+                SectionLabel { text: "PROCESSI PIÙ PESANTI"; }
+                for p in root.procs: HorizontalLayout {
+                    spacing: 6px;
+                    height: 22px;
+                    Text { text: p.name; overflow: elide; horizontal-stretch: 1; color: Theme.text; font-size: 12px; vertical-alignment: center; }
+                    Text { text: p.cpu; width: 52px; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                    Text { text: p.ram; width: 72px; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                }
+            }
+
+            GridLayout {
+                spacing: 6px;
+                Row {
+                    GhostButton { text: "Launcher"; clicked => { root.open-launcher(); } }
+                    GhostButton { text: "Scratchpad"; clicked => { root.open-scratch(); } }
+                }
+                Row {
+                    GhostButton { text: "Assistente AI"; clicked => { root.open-ai(); } }
+                    GhostButton { text: "Blocca il PC"; clicked => { root.lock(); } }
+                }
+            }
+        }
+    }
+}

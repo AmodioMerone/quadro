@@ -1,0 +1,40 @@
+# cargo-deny: vulnerabilità note (RustSec), licenze e provenienza delle dipendenze.
+# Gira in CI a ogni push e pull request (nessun job pianificato); la release richiede che passi.
+
+[graph]
+# Le dipendenze che finiscono davvero nell'eseguibile.
+targets = ["x86_64-pc-windows-msvc"]
+
+[advisories]
+# Vulnerabilità e avvisi "unsound" sono sempre errori; crate non più mantenuti e "unsound"
+# bloccano se sono dipendenze dirette (predefinito "workspace").
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Solo licenze permissive; Slint è usato con la licenza Royalty-free 2.0 (attribuzione:
+# widget AboutSlint in Impostazioni > Informazioni).
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "LicenseRef-Slint-Royalty-free-2.0",
+]
+confidence-threshold = 0.93
+# Quadro stesso non è pubblicato su crates.io (publish = false in Cargo.toml).
+private = { ignore = true }
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+# Solo crates.io: nessun registro alternativo né dipendenza da repository git.
+unknown-registry = "deny"
+unknown-git = "deny"
