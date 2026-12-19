@@ -55,7 +55,8 @@ pub fn check() -> Result<Option<Release>, String> {
         .header("X-GitHub-Api-Version", "2022-11-28")
         .call()
         .map_err(|e| match e {
-            ureq::Error::StatusCode(404) => "nessuna release pubblicata".to_string(),
+            // GitHub risponde 404 anche per i repository privati: l'app non usa credenziali.
+            ureq::Error::StatusCode(404) => "nessuna release pubblica trovata (repository privato o senza release)".to_string(),
             e => net_error(&e),
         })?;
     let body = resp.body_mut().with_config().limit(MAX_JSON).read_to_vec().map_err(|e| net_error(&e))?;
